@@ -1,0 +1,30 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_PATH: /app/data/knowledge_base.db
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - kb-data:/app/data
+
+  # Optional production-shaped database. The app runs on SQLite by default;
+  # this service documents the Postgres + pgvector target architecture
+  # (see docs/ARCHITECTURE.md). Start it with: docker compose --profile pg up
+  db:
+    image: pgvector/pgvector:pg16
+    profiles: ["pg"]
+    environment:
+      POSTGRES_DB: knowledge_base
+      POSTGRES_USER: kb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+volumes:
+  kb-data:
+  pg-data:
