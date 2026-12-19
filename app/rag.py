@@ -124,12 +124,37 @@ def filter_output(text: str) -> str:
     return text.strip()
 
 
-def _extractive_answer(question: str, sources: list[dict]) -> str:
-    """Local grounded answer: quote the best-matching sentences, with citations."""
+_STOPWORDS = set(
+    "what is the a an how do does which why when where who are can i in of to "
+    "for on and or it its with from that this be as at by ما هي كيف كم من في على أن هل".split()
+)
+
+
+def content_terms(text: str) -> set[str]:
     from .embeddings import tokenize
 
-    question_terms = set(tokenize(question))
-    lines = []
+    return {t for t in tokenize(text) if t not in _STOPWORDS and len(t) > 1}
+
+
+def evidence_terms(question: str, sources: list[dict]) -> int:
+    """Most content terms any single retrieved chunk shares with the question."""
+    terms = content_terms(question)
+    if not terms:
+        return 0
+    return max((len(terms & content_terms(s["text"])) for s in sources), default=0)
+
+
+def _extractive_answer(question: str, sources: list[dict]) -> tuple[str, list[int]]:
+    """Quote best-matching sentences; return (text, indices of sources used).
+
+    A source is only quoted — and therefore only cited — when one of its
+    sentences actually shares content terms with the question. Citing every
+    retrieved chunk inflates citations and hides weak retrieval.
+    """
+    from .embeddings import tokenize
+
+    question_terms = content_terms(question)
+    lines, used = [], []
     for i, source in enumerate(sources):
         sentences = re.split(r"(?<=[.!?؟])\s+", source["text"].replace("\n", " "))
         ranked = sorted(
@@ -137,10 +162,12 @@ def _extractive_answer(question: str, sources: list[dict]) -> str:
             key=lambda s: len(question_terms & set(tokenize(s))),
             reverse=True,
         )
-        best = [s.strip() for s in ranked[:2] if s.strip()]
+        best = [s.strip() for s in ranked[:2]
+                if s.strip() and question_terms & set(tokenize(s))]
         if best:
-            lines.append(" ".join(best) + f" [{i + 1}]")
-    return "\n".join(lines)
+            used.append(i)
+            lines.append(" ".join(best) + f" [{len(used)}]")
+    return "\n".join(lines), used
 
 
 def _llm_answer(question: str, sources: list[dict]) -> str:
@@ -165,25 +192,33 @@ def _llm_answer(question: str, sources: list[dict]) -> str:
     return data["choices"][0]["message"]["content"]
 
 
+REFUSAL = "I could not find anything in your knowledge base that answers that."
+
+
 def answer(question: str, sources: list[dict]) -> dict:
-    if not sources:
-        return {
-            "answer": "I could not find anything in your knowledge base that answers that.",
-            "grounded": False,
-            "citations": [],
-        }
-    text = _llm_answer(question, sources) if settings.llm_api_key else _extractive_answer(question, sources)
+    # Evidence gate (see config.evidence_min_terms): retrieval returning
+    # chunks is not evidence — with a lexical embedder, hash collisions
+    # retrieve *something* for almost any question, including unanswerable
+    # ones. Refuse unless a chunk shares real content terms.
+    if not sources or evidence_terms(question, sources) < settings.evidence_min_terms:
+        return {"answer": REFUSAL, "grounded": False, "citations": []}
+    if settings.llm_api_key:
+        text, used = _llm_answer(question, sources), list(range(len(sources)))
+    else:
+        text, used = _extractive_answer(question, sources)
+    if not text:
+        return {"answer": REFUSAL, "grounded": False, "citations": []}
     return {
         "answer": filter_output(text),
         "grounded": True,
         "citations": [
             {
-                "source": i + 1,
-                "document_id": s["document_id"],
-                "chunk_id": s["chunk_id"],
-                "title": s["title"],
-                "score": s["score"],
+                "source": n + 1,
+                "document_id": sources[i]["document_id"],
+                "chunk_id": sources[i]["chunk_id"],
+                "title": sources[i]["title"],
+                "score": sources[i]["score"],
             }
-            for i, s in enumerate(sources)
+            for n, i in enumerate(used)
         ],
     }
