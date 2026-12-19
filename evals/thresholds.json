@@ -1,0 +1,1 @@
+{"maximums":{"cost_per_query_usd_modeled_llm":0.01,"false_refusal_rate":0.15,"unsupported_sentence_rate":0.1},"minimums":{"answer_accuracy_fact_coverage":0.65,"hit@5":0.85,"mrr":0.75,"refusal_accuracy":0.8},"regression_tolerance":0.02}
