@@ -122,6 +122,47 @@ curl -X POST localhost:8000/ask \
 
 Errors are structured everywhere: `{"error": {"code": "...", "message": "..."}}`.
 
+## Evals: production metrics, not demo thinking
+
+Not "chat with PDF" — a RAG system with a golden dataset, measured
+retrieval/answer/cost metrics, docs-change scenario tests, and a regression
+gate that fails CI like a broken test. Deep dive: [docs/EVALS.md](docs/EVALS.md).
+
+```bash
+python -m evals.run   # 50 golden questions, offline, under a second
+```
+
+Measured 2026-12-19 (local extractive mode, 12 docs / 24 chunks):
+
+| Metric | Value |
+|---|---|
+| Retrieval hit rate@5 | **0.909** (hit@1 0.818, MRR 0.854) |
+| Answer accuracy (fact coverage) | 0.864 |
+| Citation precision / recall | 0.617 / 0.886 |
+| Refusal accuracy (unanswerable) | **1.000** |
+| False refusal rate | 0.091 |
+| Cost / query | $0 actual local · $0.000118 modeled LLM (~477+78 tokens) |
+| Latency p50 / p95 | ~1.0 ms / ~1.2 ms |
+
+By query type: exact 1.000, exact-term 1.000, paraphrase 0.933 hit@5,
+cross-doc 0.750, **Arabic 0.500** — Arabic questions over English docs are
+where a lexical embedder honestly fails, which is exactly what the evals
+exist to prove before a user does.
+
+What happens when the docs change (scenario-tested on every run):
+
+| Scenario | Result |
+|---|---|
+| Doc updated | Stale answer served until reindex (simulated 300 s window, 3 stale queries); correct immediately after reindex |
+| Doc deleted | Question refused afterwards; deleted doc never cited again |
+| Doc added | Refusal before ingest; grounded hit immediately after |
+| Conflicting docs | Both sources cited; newest `updated_at` wins as policy |
+
+The evals also caught a real bug: refusal accuracy was **0/6** before an
+evidence gate was added to production code (hash collisions ground
+anything). Now 6/6, at a measured 9.1% false-refusal cost. That loop —
+measure, fix in prod, gate against regression — is the point.
+
 ## Design decisions (the interesting part)
 
 - **Local embeddings by default.** A hashed bag-of-words embedder needs no
@@ -146,8 +187,9 @@ python -m pytest -q
 ```
 
 Coverage includes auth + cross-user isolation, ingestion/retrieval/citations,
-ingest redaction, prompt-injection stripping, rate limiting and audit
-logging. CI runs the same suite on every push.
+ingest redaction, prompt-injection stripping, rate limiting, audit logging,
+and the eval metrics/harness/gate themselves (16 tests). CI runs the same
+suite on every push; `python -m evals.run` is the retrieval regression gate.
 
 ## Roadmap
 
