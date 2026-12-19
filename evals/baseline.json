@@ -1,0 +1,53 @@
+{
+  "questions": 50,
+  "answerable": 44,
+  "unanswerable": 6,
+  "hit@1": 0.8182,
+  "hit@3": 0.8864,
+  "hit@5": 0.9091,
+  "recall@5": 0.9091,
+  "mrr": 0.8542,
+  "answer_accuracy_fact_coverage": 0.8636,
+  "citation_precision": 0.6174,
+  "citation_recall": 0.8864,
+  "unsupported_sentence_rate": 0.0,
+  "false_refusal_rate": 0.0909,
+  "refusal_accuracy": 1.0,
+  "cost_per_query_usd_actual_local": 0.0,
+  "cost_per_query_usd_modeled_llm": 0.000118,
+  "prompt_tokens_per_query": 477.0,
+  "completion_tokens_per_query": 78.0,
+  "latency_p50_ms": 1.03,
+  "latency_p95_ms": 1.55,
+  "by_type": {
+    "arabic": {
+      "n": 4,
+      "hit@5": 0.5,
+      "fact_coverage": 0.5
+    },
+    "cross-doc": {
+      "n": 4,
+      "hit@5": 0.75,
+      "fact_coverage": 0.75
+    },
+    "exact": {
+      "n": 16,
+      "hit@5": 1.0,
+      "fact_coverage": 0.9375
+    },
+    "exact-term": {
+      "n": 5,
+      "hit@5": 1.0,
+      "fact_coverage": 1.0
+    },
+    "paraphrase": {
+      "n": 15,
+      "hit@5": 0.9333,
+      "fact_coverage": 0.8667
+    },
+    "unanswerable": {
+      "n": 6,
+      "refusal_accuracy": 1.0
+    }
+  }
+}
